@@ -9,6 +9,7 @@
     "deploy:firebase": "npm run build:firebase && firebase deploy --only hosting",
     "watch": "ng build --watch --configuration development",
     "test": "playwright test",
+    "test:integracion": "playwright test --config playwright.integracion.config.ts",
     "test:ui": "playwright test --ui",
     "test:visual": "playwright test --config playwright.visual.config.ts",
     "test:visual:update": "playwright test --config playwright.visual.config.ts --update-snapshots",
