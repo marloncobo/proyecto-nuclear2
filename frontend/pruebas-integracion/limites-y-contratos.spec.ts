@@ -140,7 +140,7 @@ test('CP-SE-005/007/008 CP-NO-003/007 · apertura anticipada vigente, códigos y
   expect((await iniciar(api, retirado, sesion)).estado).toBe('EN_PROGRESO');
 });
 
-test('CP-PA-017 CP-SE-006 · el servidor cierra la sesión al alcanzar la hora prevista', async ({
+test('CP-PA-003 CP-PA-017 CP-SE-006 CP-EV-004 · el servidor cierra la sesión al alcanzar la hora prevista', async ({
   request,
 }) => {
   test.setTimeout(115_000);
@@ -182,9 +182,23 @@ test('CP-PA-017 CP-SE-006 · el servidor cierra la sesión al alcanzar la hora p
   expect(await api.enviar('GET', '/estudiante/resultados', 200, e.token)).toEqual([
     expect.objectContaining({ idIntento: intento.id, calificacion: 3 }),
   ]);
+  const reporte = await api.enviar('GET', '/reportes/sesiones/' + sesion.id, 200, docente.token);
+  expect(reporte).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ idEstudiante: e.id, idIntento: intento.id, calificacion: 3 }),
+      expect.objectContaining({
+        idEstudiante: tarde.id,
+        idIntento: null,
+        estado: 'AUSENTE',
+        calificacion: 0,
+      }),
+    ]),
+  );
 });
 
-test('CP-PA-010/012 · expira el intento mientras la sesión sigue abierta', async ({ request }) => {
+test('CP-PA-010/012 CP-NO-004 · expira el intento y aparece el aviso mientras la sesión sigue abierta', async ({
+  request,
+}) => {
   test.setTimeout(150_000);
   const api = new Api(request);
   const docente = await api.docente(await api.admin());
@@ -223,6 +237,20 @@ test('CP-PA-010/012 · expira el intento mientras la sesión sigue abierta', asy
   expect(await api.enviar('GET', '/estudiante/resultados', 200, e.token)).toEqual([
     expect.objectContaining({ idIntento: intento.id, calificacion: 3 }),
   ]);
+  await expect
+    .poll(
+      async () => {
+        const avisos = await api.enviar<Array<{ idIntento: string; tipo: string }>>(
+          'GET',
+          '/notificaciones',
+          200,
+          e.token,
+        );
+        return avisos.filter((a) => a.idIntento === intento.id && a.tipo === 'RESULTADO').length;
+      },
+      { timeout: 35_000 },
+    )
+    .toBe(1);
 });
 
 test('CP-EV-002 · datos de cálculo enviados por el cliente no alteran la nota ni los pesos', async ({
@@ -252,12 +280,14 @@ test('CP-EV-002 · datos de cálculo enviados por el cliente no alteran la nota 
     ...caso.datos,
     rubrica: { ...caso.datos.rubrica, criterios: ajeno.datos.rubrica.criterios },
   });
-  const detalle = await api.enviar<{ rubrica: { criterios: Array<{ ponderacion: number }> } }>(
-    'GET',
-    '/casos/' + caso.id,
-    200,
-    docente.token,
-  );
-  expect(detalle.rubrica.criterios.map((c) => c.ponderacion)).toEqual([0.6, 0.4]);
+  const detalle = await api.enviar<{
+    rubrica: { criterios: Array<{ id: string; ponderacion: number; preguntas: string[] }> };
+  }>('GET', '/casos/' + caso.id, 200, docente.token);
+  expect(detalle.rubrica.criterios).toHaveLength(caso.datos.rubrica.criterios.length);
+  for (const { id, ponderacion, preguntas } of caso.datos.rubrica.criterios) {
+    expect(detalle.rubrica.criterios).toContainEqual(
+      expect.objectContaining({ id, ponderacion, preguntas }),
+    );
+  }
   expect(await api.enviar('GET', ruta, 200, e.token)).toEqual(antes);
 });

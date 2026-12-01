@@ -22,7 +22,25 @@ Si el esquema está recién creado, define `PSICOAPP_E2E_CATALOGO_VACIO=1` para 
 
 En la integración, el caso de vencimiento tarda al menos un minuto. La espera de avisos internos admite un ciclo de despacho de hasta 30 segundos. Para un reporte HTML con nombre propio, configura `PLAYWRIGHT_HTML_OUTPUT_DIR`; la descarga Excel queda como adjunto del reporte.
 
-## Matriz de cobertura
+## Verificación de los criterios vigentes
+
+La revisión del 1 de diciembre de 2026 utiliza la misma base de `develop`.
+`criterios-vigentes.spec.ts` amplía las comprobaciones de acceso y permisos,
+publicación, duración de sesiones, reanudación y reportes docentes. El cierre
+programado también comprueba la ausencia sin intento, y el vencimiento del
+intento comprueba que se publique un solo aviso de resultado.
+
+Para ejecutar solo las comprobaciones incorporadas al archivo nuevo:
+
+```powershell
+npm.cmd run test:integracion -- criterios-vigentes.spec.ts --reporter=list,html
+```
+
+Las comprobaciones de entrega, recuperación y reintento de correo usan el
+proveedor simulado de las pruebas del servidor. La recepción en un buzón
+requiere el entorno de correo de ensayo.
+
+## Matriz de cobertura del 29 de noviembre de 2026
 
 **Automatizado** indica que se ejercitó el criterio principal con los datos del plan o equivalentes. **Parcial** indica variantes, vías de acceso o efectos pendientes. **Difiere** indica que el contrato vigente reproduce un comportamiento distinto del resultado escrito en la ficha. **Pendiente** identifica casos sin prueba Playwright aplicable en esta entrega. La matriz describe cobertura y no sustituye los veredictos históricos ni la evidencia PT-DCP-01.
 
