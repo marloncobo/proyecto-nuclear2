@@ -100,6 +100,47 @@ class PruebaFlujosNotificaciones {
     }
 
     @Test
+    void iniciarUnSegundoAntesDelCierreYRechazarEnElInstanteDeCierre() throws Exception {
+        var segundaSesion = sesiones.programar(docente, programacion);
+        sesiones.iniciar(docente, sesion);
+        sesiones.iniciar(docente, segundaSesion.id());
+        Instant cierre = programacion.finPrevisto();
+        when(reloj.instant()).thenReturn(cierre.minusSeconds(1));
+
+        mvc.perform(post("/api/estudiante/actividades/{id}/iniciar", sesion)
+                .with(user(estudiante.toString()).roles("ESTUDIANTE")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.limite").value(cierre.toString()));
+        assertEquals(1, contarIntentos(sesion));
+        UUID idIntento = participacion.consultarParaSesion(estudiante, sesion).id();
+        participacion.finalizar(estudiante, idIntento);
+
+        when(reloj.instant()).thenReturn(cierre);
+        mvc.perform(post("/api/estudiante/actividades/{id}/iniciar", segundaSesion.id())
+                .with(user(estudiante.toString()).roles("ESTUDIANTE")))
+                .andExpect(status().isForbidden());
+        assertEquals(0, contarIntentos(segundaSesion.id()));
+    }
+
+    @Test
+    void unEventoDeIntentoInexistenteNoCreaEvaluacionNiAviso() {
+        UUID idIntento = UUID.randomUUID();
+        var antes = avisos.listar(estudiante, 100, 0);
+        int notificacionesAntes = cantidad(sesion);
+
+        assertThrows(NoEncontrado.class, () -> new TransactionTemplate(gestor).executeWithoutResult(
+                transaccion -> eventos.publicar(new IntentoFinalizado(UUID.randomUUID(), AHORA, estudiante, idIntento))));
+
+        assertEquals(0, jdbc.sql("SELECT COUNT(*) FROM evaluacion WHERE id_intento=?")
+                .param(idIntento.toString()).query(Integer.class).single());
+        assertEquals(0, jdbc.sql("SELECT COUNT(*) FROM notificacion WHERE id_intento=?")
+                .param(idIntento.toString()).query(Integer.class).single());
+        assertEquals(notificacionesAntes, cantidad(sesion));
+        assertEquals(antes, avisos.listar(estudiante, 100, 0));
+        verifyNoInteractions(correo);
+    }
+
+    @Test
     void docenteRecibeLasCincoNotificacionesPriorizadasSinDuplicados() throws Exception {
         var recordatorio = new ServicioGestionSesiones.DatosProgramacion(caso, espacio,
                 AHORA.plus(Duration.ofHours(12)), AHORA.plus(Duration.ofHours(13)), 30,
@@ -636,6 +677,10 @@ class PruebaFlujosNotificaciones {
     }
     private int cantidad(UUID idSesion) {
         return jdbc.sql("SELECT COUNT(*) FROM notificacion WHERE id_sesion=?").param(idSesion.toString()).query(Integer.class).single();
+    }
+    private int contarIntentos(UUID idSesion) {
+        return jdbc.sql("SELECT COUNT(*) FROM intento WHERE id_sesion=?")
+                .param(idSesion.toString()).query(Integer.class).single();
     }
     private String contenido(UUID id) {
         return jdbc.sql("SELECT mensaje FROM notificacion WHERE id_notificacion=?").param(id.toString()).query(String.class).single();
